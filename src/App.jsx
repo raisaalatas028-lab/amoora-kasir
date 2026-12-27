@@ -1,261 +1,353 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 
-const products = [
-  { id: 1, name: 'Amoora Box', category: 'Box', price: 35000, stock: 24, emoji: '🍰', color: '#e6c8b1' },
-  { id: 2, name: 'Amoora Whole Cake', category: 'Whole Cake', price: 185000, stock: 8, emoji: '🎂', color: '#d8b69d' },
-  { id: 3, name: 'Hampers Amoora', category: 'Hampers', price: 225000, stock: 12, emoji: '🎁', color: '#ead7c2' },
+const initialProducts = [
+  { id: 1, name: 'Amoora Box', description: 'Cheesecake satu porsi dengan ganache cokelat', price: 35000, stock: 24, emoji: '🍰', color: '#ecd9c5' },
+  { id: 2, name: 'Amoora Whole Cake', description: 'Cheesecake utuh loyang 18 cm untuk berbagi', price: 185000, stock: 8, emoji: '🎂', color: '#e2c4a8' },
+  { id: 3, name: 'Hampers Amoora', description: 'Kue pilihan dalam gift box dengan kartu ucapan', price: 225000, stock: 12, emoji: '🎁', color: '#efe1ce' },
+]
+
+const navigation = [
+  { id: 'pos', label: 'Kasir (POS)', icon: 'bag' },
+  { id: 'history', label: 'Riwayat Transaksi', icon: 'receipt' },
+  { id: 'inventory', label: 'Produk & Stok', icon: 'box' },
+  { id: 'reports', label: 'Laporan Penjualan', icon: 'chart' },
 ]
 
 const formatRupiah = (value) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
-const currentDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date())
+  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value || 0)
 
-function Icon({ name, size = 20 }) {
+const formatDate = (date) =>
+  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date)
+
+const getDateInput = (date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function readSaved(key, fallback) {
+  const saved = localStorage.getItem(key)
+  if (!saved) return fallback
+  try {
+    const parsed = JSON.parse(saved)
+    return Array.isArray(parsed) ? parsed : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function Icon({ name, size = 19 }) {
   const icons = {
-    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
-    cart: <><circle cx="9" cy="20" r="1"/><circle cx="19" cy="20" r="1"/><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 8H6"/></>,
-    box: <><path d="M21 8l-9-5-9 5 9 5 9-5Z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
-    chart: <><path d="M3 3v18h18"/><path d="m7 16 4-5 4 3 5-7"/></>,
-    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
-    settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2.83 2.83-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-4v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2.83-2.83.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3v-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2.83-2.83.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3h4v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06 2.83 2.83-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21v4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></>,
+    bag: <><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></>,
+    receipt: <><path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/></>,
+    box: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></>,
+    chart: <><path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 5-7"/></>,
     search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
-    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>,
-    minus: <><path d="M5 12h14"/></>,
+    minus: <path d="M5 12h14"/>,
     trash: <><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 11v6M14 11v6"/></>,
-    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+    download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></>,
+    print: <><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></>,
+    close: <><path d="m18 6-12 12M6 6l12 12"/></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[name]}</svg>
 }
 
 function App() {
-  const [category, setCategory] = useState('Semua')
-  const [search, setSearch] = useState('')
+  const [page, setPage] = useState('pos')
+  const [now, setNow] = useState(() => new Date())
+  const [products, setProducts] = useState(() => readSaved('amoora-products', initialProducts))
+  const [transactions, setTransactions] = useState(() => readSaved('amoora-transactions', []))
   const [cart, setCart] = useState([])
+  const [customer, setCustomer] = useState('')
+  const [channel, setChannel] = useState('Walk-in')
+  const [notes, setNotes] = useState('')
   const [payment, setPayment] = useState('Tunai')
   const [cash, setCash] = useState('')
-  const [showReceipt, setShowReceipt] = useState(false)
-  const [activePage, setActivePage] = useState('Kasir')
-  const [transactions, setTransactions] = useState(() => {
-    const saved = localStorage.getItem('amoora-transactions')
-    return saved ? JSON.parse(saved) : []
-  })
-  useEffect(() => {
-    localStorage.setItem('amoora-transactions', JSON.stringify(transactions))
-  }, [transactions])
+  const [search, setSearch] = useState('')
+  const [dateFilter, setDateFilter] = useState('')
+  const [receipt, setReceipt] = useState(null)
+  const [toast, setToast] = useState('')
 
-  const visibleProducts = useMemo(() => products.filter((item) =>
-    (category === 'Semua' || item.category === category) &&
-    item.name.toLowerCase().includes(search.toLowerCase())
-  ), [category, search])
+  useEffect(() => localStorage.setItem('amoora-products', JSON.stringify(products)), [products])
+  useEffect(() => localStorage.setItem('amoora-transactions', JSON.stringify(transactions)), [transactions])
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = window.setTimeout(() => setToast(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0)
-  const tax = Math.round(subtotal * 0.11)
-  const total = subtotal + tax
   const cashAmount = Number(cash) || 0
-  const change = Math.max(0, cashAmount - total)
+  const change = Math.max(0, cashAmount - subtotal)
+  const filteredProducts = products.filter((product) =>
+    product.name.toLowerCase().includes(search.toLowerCase()))
+  const filteredTransactions = transactions.filter((item) =>
+    !dateFilter || item.dateKey === dateFilter)
+  const revenue = filteredTransactions.reduce((sum, item) => sum + item.total, 0)
+  const totalSold = filteredTransactions.reduce((sum, item) => sum + item.totalQty, 0)
+  const lowStock = products.filter((product) => product.stock <= 5).length
 
   const addToCart = (product) => {
+    const inCart = cart.find((item) => item.id === product.id)?.qty || 0
+    if (inCart >= product.stock) {
+      setToast('Jumlah pesanan sudah mencapai stok tersedia.')
+      return
+    }
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id)
-      if (existing) return current.map((item) => item.id === product.id ? { ...item, qty: item.qty + 1 } : item)
-      return [...current, { ...product, qty: 1 }]
+      return existing
+        ? current.map((item) => item.id === product.id ? { ...item, qty: item.qty + 1 } : item)
+        : [...current, { ...product, qty: 1 }]
     })
   }
 
-  const updateQty = (id, delta) => {
-    setCart((current) => current
-      .map((item) => item.id === id ? { ...item, qty: item.qty + delta } : item)
-      .filter((item) => item.qty > 0))
+  const changeQuantity = (id, amount) => {
+    const product = products.find((item) => item.id === id)
+    const currentQty = cart.find((item) => item.id === id)?.qty || 0
+    if (amount > 0 && currentQty >= product.stock) {
+      setToast('Jumlah pesanan sudah mencapai stok tersedia.')
+      return
+    }
+    setCart((current) => current.map((item) => item.id === id
+      ? { ...item, qty: item.qty + amount }
+      : item).filter((item) => item.qty > 0))
   }
 
-  const completePayment = () => {
-    if (!cart.length || (payment === 'Tunai' && cashAmount < total)) return
-    setTransactions((current) => [{
-      id: `INV-${1001 + current.length}`,
-      tanggal: currentDate,
-      produk: cart.map((item) => item.name).join(', '),
-      jumlah: cart.reduce((sum, item) => sum + item.qty, 0),
-      metode: payment,
-      total,
-    }, ...current])
-    setShowReceipt(true)
-  }
-
-  const resetTransaction = () => {
+  const finishPayment = () => {
+    if (!cart.length || (payment === 'Tunai' && cashAmount < subtotal)) return
+    const now = new Date()
+    const transaction = {
+      id: `AM-${now.getTime().toString().slice(-8)}`,
+      timestamp: now.toISOString(),
+      dateKey: getDateInput(now),
+      dateLabel: formatDate(now),
+      customer: customer.trim() || 'Pelanggan Umum',
+      channel,
+      notes: notes.trim(),
+      payment,
+      items: cart.map((item) => ({ id: item.id, name: item.name, qty: item.qty, price: item.price })),
+      products: cart.map((item) => `${item.name} (${item.qty})`).join(', '),
+      totalQty: cart.reduce((sum, item) => sum + item.qty, 0),
+      total: subtotal,
+      cashReceived: payment === 'Tunai' ? cashAmount : subtotal,
+      change: payment === 'Tunai' ? change : 0,
+    }
+    setTransactions((current) => [transaction, ...current])
+    setProducts((current) => current.map((product) => {
+      const sold = cart.find((item) => item.id === product.id)?.qty || 0
+      return { ...product, stock: product.stock - sold }
+    }))
+    setReceipt(transaction)
     setCart([])
     setCash('')
-    setShowReceipt(false)
+    setCustomer('')
+    setNotes('')
   }
 
-  const exportExcel = () => {
-    const columns = ['Nomor Transaksi', 'Tanggal', 'Produk', 'Jumlah', 'Metode Pembayaran', 'Total Pendapatan']
-    const rows = transactions.map((item) => [item.id, item.tanggal, item.produk, item.jumlah, item.metode, item.total])
-    const escapeCell = (value) => `"${String(value).replaceAll('"', '""')}"`
-    const csv = [columns, ...rows].map((row) => row.map(escapeCell).join(';')).join('\r\n')
+  const exportReport = () => {
+    const columns = ['Nomor Transaksi', 'Tanggal', 'Pelanggan', 'Kanal', 'Produk', 'Jumlah', 'Pembayaran', 'Total (Rp)']
+    const rows = filteredTransactions.map((item) => [
+      item.id, item.dateLabel || item.tanggal, item.customer || 'Pelanggan Umum',
+      item.channel || 'Walk-in', item.products || item.produk, item.totalQty || item.jumlah,
+      item.payment || item.metode, item.total,
+    ])
+    const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`
+    const csv = [columns, ...rows].map((row) => row.map(quote).join(';')).join('\r\n')
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'laporan-keuangan-amoora.csv'
+    link.download = `laporan-amoora-${dateFilter || 'semua'}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }
 
-  const totalRevenue = transactions.reduce((sum, item) => sum + item.total, 0)
+  const updateProduct = (id, field, value) => {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed) || parsed < 0) return
+    setProducts((current) => current.map((product) =>
+      product.id === id ? { ...product, [field]: parsed } : product))
+    setCart((current) => current.map((item) =>
+      item.id === id ? { ...item, [field]: parsed } : item))
+  }
+
+  const pageNames = { pos: 'Kasir (Point of Sale)', history: 'Riwayat Transaksi', inventory: 'Produk & Stok', reports: 'Laporan Penjualan' }
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">A</span><span>Amoora</span></div>
+        <div className="brand">
+          <span className="brand-icon">A</span>
+          <div><strong>Amoora</strong><small>Chocolava Cheesecake</small></div>
+        </div>
         <nav className="nav-list" aria-label="Navigasi utama">
-          {[
-            ['Kasir', 'grid'],
-            ['Produk', 'box'],
-            ['Laporan', 'chart'],
-            ['Pelanggan', 'users'],
-          ].map(([label, icon]) => (
-            <button key={label} className={`nav-item ${activePage === label ? 'active' : ''}`} onClick={() => setActivePage(label)}>
-              <Icon name={icon} /><span>{label}</span>
+          {navigation.map((item) => (
+            <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} onClick={() => { setPage(item.id); setSearch('') }}>
+              <Icon name={item.icon} /><span>{item.label}</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <button className="nav-item"><Icon name="settings" /><span>Pengaturan</span></button>
-          <div className="profile">
-            <div className="avatar">RA</div>
-            <div><strong>Raisa A.</strong><small>Kasir</small></div>
-          </div>
-        </div>
+        <div className="sidebar-footer"><span className="status-dot" /> Penyimpanan lokal aktif<small>POS Amoora · v1.0</small></div>
       </aside>
 
       <main className="main-panel">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">{currentDate}</p>
-            <h1>{activePage}</h1>
-          </div>
-          <div className="top-actions">
-            <div className="search-box"><Icon name="search" size={18}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari produk..." /></div>
-            <button className="icon-button" aria-label="Notifikasi"><Icon name="bell" /></button>
+          <div><h1>{pageNames[page]}</h1><p>{page === 'pos' ? 'Pilih produk untuk memulai pesanan' : 'Kelola aktivitas toko Amoora'}</p></div>
+          <div className="topbar-actions">
+            {page === 'pos' && <label className="product-search"><Icon name="search" size={16} /><input aria-label="Cari produk" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari produk..." /></label>}
+            <div className="date-display"><strong>{new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' }).format(now)}</strong><span>{formatDate(now)}</span></div>
           </div>
         </header>
 
-        {activePage === 'Laporan' ? (
-          <section className="report-page">
-            <div className="report-header">
-              <div><p className="eyebrow">Ringkasan bisnis</p><h2>Laporan Keuangan</h2></div>
-              <button className="export-button" onClick={exportExcel}>Unduh Excel</button>
-            </div>
-            <div className="stat-grid">
-              <div className="stat-card"><span>Total Pendapatan</span><strong>{formatRupiah(totalRevenue)}</strong><small>Hari ini</small></div>
-              <div className="stat-card"><span>Transaksi</span><strong>{transactions.length}</strong><small>Pesanan selesai</small></div>
-              <div className="stat-card"><span>Produk Terjual</span><strong>{transactions.reduce((sum, item) => sum + item.jumlah, 0)}</strong><small>Semua transaksi</small></div>
-            </div>
-            <div className="table-card">
-              <div className="table-title"><h3>Riwayat Transaksi</h3><span>{transactions.length} transaksi</span></div>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Nomor</th><th>Tanggal</th><th>Produk</th><th>Metode</th><th>Jumlah</th><th>Total</th></tr></thead>
-                  <tbody>{transactions.map((item) => (
-                    <tr key={item.id}>
-                      <td><strong>{item.id}</strong></td><td>{item.tanggal}</td><td>{item.produk}</td>
-                      <td><span className="method-badge">{item.metode}</span></td><td>{item.jumlah}</td><td><strong>{formatRupiah(item.total)}</strong></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+        {page === 'pos' && (
+          <section className="page-content pos-layout">
+            <div className="catalog">
+              <div className="section-heading"><div><span className="section-kicker">KATALOG AMOORA</span><h2>Produk pilihan</h2></div><span className="stock-pill">Stok terkelola</span></div>
+              <div className="product-grid">
+                {filteredProducts.map((product) => (
+                  <button className={`product-card ${product.stock === 0 ? 'out-of-stock' : ''}`} key={product.id} disabled={product.stock <= 0} onClick={() => addToCart(product)}>
+                    <div className="product-card-top"><span className="product-category">Freshly baked</span><span className={`stock-count ${product.stock <= 5 ? 'low' : ''}`}>Stok {product.stock}</span></div>
+                    <div className="product-art" style={{ background: product.color }}><span>{product.emoji}</span></div>
+                    <div className="product-details"><h3>{product.name}</h3><p>{product.description}</p></div>
+                    <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><span className="add-product"><Icon name="plus" size={17} /></span></div>
+                  </button>
+                ))}
               </div>
             </div>
-          </section>
-        ) : (
-        <div className="content-grid">
-          <section className="catalog">
-            <div className="category-row">
-              {['Semua', 'Box', 'Whole Cake', 'Hampers'].map((item) => (
-                <button key={item} className={`category-chip ${category === item ? 'active' : ''}`} onClick={() => setCategory(item)}>{item}</button>
-              ))}
-            </div>
-            <div className="section-title"><h2>Produk</h2><span>{visibleProducts.length} item</span></div>
-            <div className="product-grid">
-              {visibleProducts.map((product) => (
-                <article className="product-card" key={product.id}>
-                  <button className="product-main" onClick={() => addToCart(product)}>
-                    <div className="product-image" style={{ background: product.color }}><span>{product.emoji}</span></div>
-                    <div className="product-info">
-                      <h3>{product.name}</h3>
-                      <p>{formatRupiah(product.price)}</p>
-                      <small>Stok {product.stock}</small>
+
+            <aside className="cart-panel">
+              <div className="cart-heading"><div><h2>Keranjang Pesanan</h2><p>{cart.reduce((sum, item) => sum + item.qty, 0)} produk dipilih</p></div><button className="text-button" disabled={!cart.length} onClick={() => setCart([])}>Kosongkan</button></div>
+              <div className="cart-list">
+                {!cart.length ? <div className="empty-cart"><span className="empty-cart-icon"><Icon name="bag" size={25} /></span><strong>Keranjang masih kosong</strong><p>Klik produk di samping untuk mulai</p></div> :
+                  cart.map((item) => (
+                    <div className="cart-item" key={item.id}>
+                      <span className="cart-emoji" style={{ background: item.color }}>{item.emoji}</span>
+                      <div className="cart-item-name"><strong>{item.name}</strong><span>{formatRupiah(item.price)}</span></div>
+                      <div className="quantity-stepper">
+                        <button aria-label={`Kurangi ${item.name}`} onClick={() => changeQuantity(item.id, -1)}><Icon name="minus" size={13} /></button>
+                        <span>{item.qty}</span>
+                        <button aria-label={`Tambah ${item.name}`} onClick={() => changeQuantity(item.id, 1)}><Icon name="plus" size={13} /></button>
+                      </div>
                     </div>
-                  </button>
-                  <button className="quick-add" onClick={() => addToCart(product)} aria-label={`Tambah ${product.name}`}><Icon name="plus" size={17}/></button>
+                  ))}
+              </div>
+              <div className="checkout-form">
+                <div className="form-two">
+                  <label>Nama pelanggan<input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Opsional (Umum)" /></label>
+                  <label>Kanal penjualan<select value={channel} onChange={(event) => setChannel(event.target.value)}><option>Walk-in</option><option>WhatsApp</option><option>Instagram</option><option>Booth / Bazaar</option></select></label>
+                </div>
+                <label>Catatan pesanan<input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Contoh: kartu ucapan, tanpa pita..." /></label>
+                <label>Metode pembayaran</label>
+                <div className="payment-options">
+                  {['Tunai', 'QRIS', 'Transfer'].map((method) => <button key={method} className={payment === method ? 'selected' : ''} onClick={() => setPayment(method)}>{method}</button>)}
+                </div>
+                {payment === 'Tunai' && <div className="cash-box">
+                  <label htmlFor="cash-input">Uang diterima (Rp)</label>
+                  <input id="cash-input" type="number" min="0" value={cash} onChange={(event) => setCash(event.target.value)} placeholder="0" />
+                  <div className="quick-cash">
+                    <button onClick={() => setCash(String(subtotal))}>Uang pas</button>
+                    {[20000, 50000, 100000].map((amount) => <button key={amount} onClick={() => setCash(String(cashAmount + amount))}>{amount / 1000}rb</button>)}
+                  </div>
+                  <div className="change-row"><span>Kembalian</span><strong>{formatRupiah(change)}</strong></div>
+                </div>}
+                <div className="total-row"><span>Total pembayaran</span><strong>{formatRupiah(subtotal)}</strong></div>
+                <button className="primary-button checkout-button" disabled={!cart.length || (payment === 'Tunai' && cashAmount < subtotal)} onClick={finishPayment}>Selesaikan Pembayaran</button>
+              </div>
+            </aside>
+          </section>
+        )}
+
+        {page === 'history' && (
+          <section className="page-content">
+            <div className="toolbar-card">
+              <div><span className="section-kicker">PESANAN SELESAI</span><h2>Riwayat Transaksi</h2></div>
+              <label className="date-filter">Filter tanggal<input type="date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} /></label>
+            </div>
+            <TransactionTable transactions={filteredTransactions} onReceipt={setReceipt} />
+          </section>
+        )}
+
+        {page === 'inventory' && (
+          <section className="page-content">
+            <div className="toolbar-card"><div><span className="section-kicker">KATALOG & PERSEDIAAN</span><h2>Produk Amoora</h2></div><span className={`stock-pill ${lowStock ? 'stock-alert' : ''}`}>{lowStock ? `${lowStock} produk stok menipis` : 'Semua stok aman'}</span></div>
+            <div className="inventory-grid">
+              {products.map((product) => (
+                <article className="inventory-card" key={product.id}>
+                  <div className="inventory-product"><span className="inventory-emoji" style={{ background: product.color }}>{product.emoji}</span><div><span className="section-kicker">AMOORA DESSERT</span><h3>{product.name}</h3><p>{product.description}</p></div></div>
+                  <div className="inventory-edit">
+                    <label>Harga jual (Rp)<input type="number" min="0" step="1000" value={product.price} onChange={(event) => updateProduct(product.id, 'price', event.target.value)} /></label>
+                    <label>Stok tersedia<input type="number" min="0" value={product.stock} onChange={(event) => updateProduct(product.id, 'stock', event.target.value)} /></label>
+                  </div>
                 </article>
               ))}
             </div>
           </section>
+        )}
 
-          <aside className="cart-panel">
-            <div className="cart-header">
-              <div><h2>Pesanan Baru</h2><p>{cart.reduce((sum, item) => sum + item.qty, 0)} barang</p></div>
-              <button className="clear-button" onClick={() => setCart([])} disabled={!cart.length}><Icon name="trash" size={17}/></button>
+        {page === 'reports' && (
+          <section className="page-content report-content">
+            <div className="report-heading">
+              <div><span className="section-kicker">RINGKASAN BISNIS</span><h2>Laporan Penjualan</h2></div>
+              <label className="date-filter">Tanggal laporan<input type="date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} /></label>
             </div>
-
-            <div className="cart-items">
-              {cart.length === 0 ? (
-                <div className="empty-cart"><div className="empty-icon"><Icon name="cart" size={28}/></div><strong>Keranjang masih kosong</strong><p>Pilih produk untuk mulai transaksi</p></div>
-              ) : cart.map((item) => (
-                <div className="cart-item" key={item.id}>
-                  <div className="cart-thumb" style={{ background: item.color }}>{item.emoji}</div>
-                  <div className="cart-item-info"><strong>{item.name}</strong><span>{formatRupiah(item.price)}</span></div>
-                  <div className="qty-control">
-                    <button onClick={() => updateQty(item.id, -1)}><Icon name="minus" size={14}/></button>
-                    <strong>{item.qty}</strong>
-                    <button onClick={() => updateQty(item.id, 1)}><Icon name="plus" size={14}/></button>
-                  </div>
-                </div>
-              ))}
+            <div className="stat-grid">
+              <div className="stat-card"><span>Total Pendapatan</span><strong>{formatRupiah(revenue)}</strong><small>{dateFilter ? 'Tanggal terpilih' : 'Sepanjang waktu'}</small></div>
+              <div className="stat-card"><span>Transaksi Selesai</span><strong>{filteredTransactions.length}</strong><small>Pesanan terbayar</small></div>
+              <div className="stat-card"><span>Produk Terjual</span><strong>{totalSold}</strong><small>Jumlah unit produk</small></div>
+              <div className="stat-card"><span>Rata-rata Pesanan</span><strong>{formatRupiah(filteredTransactions.length ? Math.round(revenue / filteredTransactions.length) : 0)}</strong><small>Per transaksi</small></div>
             </div>
-
-            <div className="cart-summary">
-              <div className="payment-options">
-                {['Tunai', 'QRIS', 'Debit'].map((method) => (
-                  <button key={method} className={payment === method ? 'active' : ''} onClick={() => setPayment(method)}>{method}</button>
-                ))}
-              </div>
-              {payment === 'Tunai' && (
-                <label className="cash-input">Uang diterima
-                  <div><span>Rp</span><input inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, ''))} placeholder="0" /></div>
-                </label>
-              )}
-              <div className="totals">
-                <div><span>Subtotal</span><strong>{formatRupiah(subtotal)}</strong></div>
-                <div><span>Pajak (11%)</span><strong>{formatRupiah(tax)}</strong></div>
-                {payment === 'Tunai' && cashAmount > 0 && <div><span>Kembalian</span><strong>{formatRupiah(change)}</strong></div>}
-                <div className="grand-total"><span>Total</span><strong>{formatRupiah(total)}</strong></div>
-              </div>
-              <button className="checkout-button" onClick={completePayment} disabled={!cart.length || (payment === 'Tunai' && cashAmount < total)}>
-                Bayar Sekarang
-              </button>
-            </div>
-          </aside>
-        </div>
+            <div className="report-table-heading"><div><h3>Rincian transaksi</h3><span>{filteredTransactions.length} transaksi</span></div><button className="export-button" onClick={exportReport}><Icon name="download" size={16} /> Unduh CSV untuk Excel</button></div>
+            <TransactionTable transactions={filteredTransactions} onReceipt={setReceipt} />
+          </section>
         )}
       </main>
 
-      {showReceipt && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="receipt-modal">
-            <div className="success-mark">✓</div>
-            <h2>Transaksi Berhasil</h2>
-            <p>Pesanan telah dibayar dengan {payment}</p>
-            <div className="receipt-row"><span>Nomor transaksi</span><strong>#INV-0001</strong></div>
-            <div className="receipt-row"><span>Total pembayaran</span><strong>{formatRupiah(total)}</strong></div>
-            {payment === 'Tunai' && <div className="receipt-row"><span>Kembalian</span><strong>{formatRupiah(change)}</strong></div>}
-            <button className="checkout-button" onClick={resetTransaction}>Transaksi Baru</button>
+      {receipt && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Struk transaksi">
+        <div className="receipt-modal">
+          <div className="receipt-modal-head"><div><span className="section-kicker">PEMBAYARAN BERHASIL</span><h2>Terima kasih!</h2></div><button className="icon-close" aria-label="Tutup struk" onClick={() => setReceipt(null)}><Icon name="close" /></button></div>
+          <div className="receipt-paper" id="receipt-print">
+            <div className="receipt-brand"><span className="brand-icon-small">A</span><div><strong>Amoora</strong><small>Chocolava Cheesecake</small></div></div>
+            <p className="receipt-address">Jl. Bandung No. 40 · Pekalongan Timur</p>
+            <div className="receipt-dash" />
+            <div className="receipt-meta"><span>No. transaksi</span><strong>{receipt.id}</strong></div>
+            <div className="receipt-meta"><span>Tanggal</span><strong>{receipt.dateLabel || receipt.tanggal}</strong></div>
+            <div className="receipt-meta"><span>Pelanggan</span><strong>{receipt.customer || 'Pelanggan Umum'}</strong></div>
+            <div className="receipt-dash" />
+            {(receipt.items || []).map((item, index) => <div className="receipt-line" key={`${item.id}-${index}`}><span>{item.name} × {item.qty}</span><strong>{formatRupiah(item.price * item.qty)}</strong></div>)}
+            <div className="receipt-dash" />
+            <div className="receipt-meta"><span>Metode bayar</span><strong>{receipt.payment || receipt.metode}</strong></div>
+            <div className="receipt-meta receipt-total"><span>Total</span><strong>{formatRupiah(receipt.total)}</strong></div>
+            {(receipt.payment || receipt.metode) === 'Tunai' && <>
+              <div className="receipt-meta"><span>Tunai</span><strong>{formatRupiah(receipt.cashReceived)}</strong></div>
+              <div className="receipt-meta"><span>Kembalian</span><strong>{formatRupiah(receipt.change)}</strong></div>
+            </>}
+            {receipt.notes && <p className="receipt-address">Catatan: {receipt.notes}</p>}
+            <p className="receipt-thanks">Dibuat segar, khusus untuk Anda 🤎</p>
           </div>
+          <div className="receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Selesai</button><button className="primary-button" onClick={() => window.print()}><Icon name="print" size={16} /> Cetak struk</button></div>
         </div>
-      )}
+      </div>}
+      {toast && <div role="status" className="toast">{toast}</div>}
     </div>
   )
+}
+
+function TransactionTable({ transactions, onReceipt }) {
+  if (!transactions.length) return <div className="empty-table"><span>📋</span><strong>Belum ada transaksi</strong><p>Transaksi yang selesai akan muncul di sini.</p></div>
+  return <div className="table-card"><div className="table-wrap"><table>
+    <thead><tr><th>No. transaksi</th><th>Tanggal</th><th>Pelanggan</th><th>Produk</th><th>Pembayaran</th><th>Total</th><th>Struk</th></tr></thead>
+    <tbody>{transactions.map((item) => <tr key={item.id}>
+      <td><strong>{item.id}</strong></td><td>{item.dateLabel || item.tanggal}</td><td>{item.customer || 'Pelanggan Umum'}</td>
+      <td>{item.products || item.produk}</td><td><span className="method-badge">{item.payment || item.metode}</span></td>
+      <td><strong>{formatRupiah(item.total)}</strong></td><td><button className="receipt-link" onClick={() => onReceipt(item)}>Lihat</button></td>
+    </tr>)}</tbody>
+  </table></div></div>
 }
 
 export default App

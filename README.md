@@ -5,10 +5,13 @@ Aplikasi kasir untuk Amoora Chocolava Cheesecake, dibuat dengan React dan Vite.
 ## Fitur
 
 - Katalog Amoora Box, Whole Cake, dan Hampers.
-- Keranjang, pembayaran tunai/QRIS/debit, dan hitung kembalian.
-- Riwayat dan ringkasan transaksi.
+- Keranjang dengan pengendalian stok, pembayaran tunai/QRIS/transfer, dan hitung kembalian.
+- Nama pelanggan, kanal penjualan, catatan pesanan, dan cetak struk.
+- Riwayat transaksi dengan filter tanggal.
+- Pengelolaan harga serta stok produk.
+- Ringkasan laporan penjualan yang dapat difilter berdasarkan tanggal.
 - Ekspor laporan keuangan ke CSV yang dapat dibuka di Microsoft Excel.
-- Riwayat transaksi disimpan di browser yang sedang digunakan.
+- Data produk dan transaksi disimpan di browser yang sedang digunakan.
 
 ## Menjalankan secara lokal
 
