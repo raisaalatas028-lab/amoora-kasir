@@ -77,6 +77,13 @@ function App() {
   const [dateFilter, setDateFilter] = useState('')
   const [receipt, setReceipt] = useState(null)
   const [toast, setToast] = useState('')
+  const [productModal, setProductModal] = useState(null)
+  const [productDraft, setProductDraft] = useState({
+    name: '',
+    description: '',
+    price: '',
+    stock: '',
+  })
 
   useEffect(() => localStorage.setItem('amoora-products', JSON.stringify(products)), [products])
   useEffect(() => localStorage.setItem('amoora-transactions', JSON.stringify(transactions)), [transactions])
@@ -118,8 +125,15 @@ function App() {
     product.name.toLowerCase().includes(search.toLowerCase()))
   const filteredTransactions = transactions.filter((item) =>
     !dateFilter || item.dateKey === dateFilter)
-  const revenue = filteredTransactions.reduce((sum, item) => sum + item.total, 0)
-  const totalSold = filteredTransactions.reduce((sum, item) => sum + item.totalQty, 0)
+  const revenue = filteredTransactions.reduce((sum, item) => sum + (Number(item.total) || 0), 0)
+  const totalSold = filteredTransactions.reduce((sum, item) => {
+    if (Number.isFinite(Number(item.totalQty))) return sum + Number(item.totalQty)
+    if (Number.isFinite(Number(item.jumlah))) return sum + Number(item.jumlah)
+    if (Array.isArray(item.items)) {
+      return sum + item.items.reduce((itemSum, product) => itemSum + (Number(product.qty) || 0), 0)
+    }
+    return sum
+  }, 0)
   const lowStock = products.filter((product) => product.stock <= 5).length
 
   const addToCart = (product) => {
@@ -203,6 +217,82 @@ function App() {
       product.id === id ? { ...product, [field]: parsed } : product))
     setCart((current) => current.map((item) =>
       item.id === id ? { ...item, [field]: parsed } : item))
+  }
+
+  const openAddProduct = () => {
+    setProductDraft({ name: '', description: '', price: '', stock: '' })
+    setProductModal({ mode: 'add' })
+  }
+
+  const openMenuEditor = (product) => {
+    setProductDraft({
+      name: product.name,
+      description: product.description,
+      price: String(product.price),
+      stock: String(product.stock),
+    })
+    setProductModal({ mode: 'menu', productId: product.id })
+  }
+
+  const openStockEditor = (product) => {
+    setProductDraft({
+      name: product.name,
+      description: product.description,
+      price: String(product.price),
+      stock: String(product.stock),
+    })
+    setProductModal({ mode: 'stock', productId: product.id })
+  }
+
+  const closeProductModal = () => setProductModal(null)
+
+  const saveProduct = (event) => {
+    event.preventDefault()
+    const name = productDraft.name.trim()
+    const description = productDraft.description.trim()
+    const price = Number(productDraft.price)
+    const stock = Number(productDraft.stock)
+
+    if (!name) {
+      setToast('Nama menu wajib diisi.')
+      return
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      setToast('Harga menu tidak valid.')
+      return
+    }
+    if (!Number.isFinite(stock) || stock < 0) {
+      setToast('Jumlah stok tidak valid.')
+      return
+    }
+
+    if (productModal.mode === 'add') {
+      const nextId = products.reduce((max, product) => Math.max(max, product.id), 0) + 1
+      setProducts((current) => [...current, {
+        id: nextId,
+        name,
+        description: description || 'Menu pilihan Amoora',
+        price,
+        stock,
+        emoji: '🍰',
+        color: '#ecd9c5',
+      }])
+      setToast('Menu baru berhasil ditambahkan.')
+    } else if (productModal.mode === 'stock') {
+      updateProduct(productModal.productId, 'stock', stock)
+      setToast('Stok berhasil diperbarui.')
+    } else {
+      setProducts((current) => current.map((product) =>
+        product.id === productModal.productId
+          ? { ...product, name, description: description || product.description, price }
+          : product))
+      setCart((current) => current.map((item) =>
+        item.id === productModal.productId
+          ? { ...item, name, description: description || item.description, price }
+          : item))
+      setToast('Data menu berhasil diperbarui.')
+    }
+    closeProductModal()
   }
 
   const pageNames = { pos: 'Kasir (Point of Sale)', history: 'Riwayat Transaksi', inventory: 'Produk & Stok', reports: 'Laporan Penjualan' }
@@ -343,14 +433,27 @@ function App() {
 
         {page === 'inventory' && (
           <section className="page-content">
-            <div className="toolbar-card"><div><span className="section-kicker">KATALOG & PERSEDIAAN</span><h2>Produk Amoora</h2></div><span className={`stock-pill ${lowStock ? 'stock-alert' : ''}`}>{lowStock ? `${lowStock} produk stok menipis` : 'Semua stok aman'}</span></div>
+            <div className="toolbar-card">
+              <div><span className="section-kicker">KATALOG & PERSEDIAAN</span><h2>Produk Amoora</h2></div>
+              <div className="inventory-toolbar-actions">
+                <span className={`stock-pill ${lowStock ? 'stock-alert' : ''}`}>{lowStock ? `${lowStock} produk stok menipis` : 'Semua stok aman'}</span>
+                <button className="primary-button" onClick={openAddProduct}><Icon name="plus" size={16} /> Tambah Menu</button>
+              </div>
+            </div>
             <div className="inventory-grid">
               {products.map((product) => (
                 <article className="inventory-card" key={product.id}>
-                  <div className="inventory-product"><span className="inventory-emoji" style={{ background: product.color }}>{product.emoji}</span><div><span className="section-kicker">AMOORA DESSERT</span><h3>{product.name}</h3><p>{product.description}</p></div></div>
-                  <div className="inventory-edit">
-                    <label>Harga jual (Rp)<input type="number" min="0" step="1000" value={product.price} onChange={(event) => updateProduct(product.id, 'price', event.target.value)} /></label>
-                    <label>Stok tersedia<input type="number" min="0" value={product.stock} onChange={(event) => updateProduct(product.id, 'stock', event.target.value)} /></label>
+                  <div className="inventory-product">
+                    <span className="inventory-emoji" style={{ background: product.color }}>{product.emoji}</span>
+                    <div><span className="section-kicker">AMOORA DESSERT</span><h3>{product.name}</h3><p>{product.description}</p></div>
+                  </div>
+                  <div className="inventory-summary">
+                    <div><span>Harga jual</span><strong>{formatRupiah(product.price)}</strong></div>
+                    <div><span>Stok tersedia</span><strong className={product.stock <= 5 ? 'low-stock-value' : ''}>{product.stock} unit</strong></div>
+                  </div>
+                  <div className="inventory-actions">
+                    <button className="secondary-button" onClick={() => openMenuEditor(product)}>Edit Menu</button>
+                    <button className="secondary-button" onClick={() => openStockEditor(product)}>Edit Stok</button>
                   </div>
                 </article>
               ))}
@@ -400,6 +503,38 @@ function App() {
           </div>
           <div className="receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Selesai</button><button className="primary-button" onClick={() => window.print()}><Icon name="print" size={16} /> Cetak struk</button></div>
         </div>
+      </div>}
+      {productModal && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Kelola produk">
+        <form className="product-modal" onSubmit={saveProduct}>
+          <div className="product-modal-head">
+            <div>
+              <span className="section-kicker">PRODUK AMOORA</span>
+              <h2>{productModal.mode === 'add' ? 'Tambah Menu Baru' : productModal.mode === 'stock' ? 'Edit Stok' : 'Edit Menu'}</h2>
+            </div>
+            <button type="button" className="icon-close icon-close-dark" aria-label="Tutup" onClick={closeProductModal}><Icon name="close" /></button>
+          </div>
+          <div className="product-modal-body">
+            {productModal.mode === 'stock' ? (
+              <label>
+                Stok tersedia
+                <input type="number" min="0" step="1" value={productDraft.stock} onChange={(event) => setProductDraft((current) => ({ ...current, stock: event.target.value }))} autoFocus required />
+              </label>
+            ) : (
+              <>
+                <label>Nama menu<input type="text" value={productDraft.name} onChange={(event) => setProductDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Contoh: Amoora Slice" autoFocus required /></label>
+                <label>Deskripsi<input type="text" value={productDraft.description} onChange={(event) => setProductDraft((current) => ({ ...current, description: event.target.value }))} placeholder="Deskripsi singkat menu" /></label>
+                <div className="product-modal-grid">
+                  <label>Harga jual (Rp)<input type="number" min="0" step="1000" value={productDraft.price} onChange={(event) => setProductDraft((current) => ({ ...current, price: event.target.value }))} required /></label>
+                  {productModal.mode === 'add' && <label>Stok awal<input type="number" min="0" step="1" value={productDraft.stock} onChange={(event) => setProductDraft((current) => ({ ...current, stock: event.target.value }))} required /></label>}
+                </div>
+              </>
+            )}
+          </div>
+          <div className="product-modal-actions">
+            <button type="button" className="secondary-button" onClick={closeProductModal}>Batal</button>
+            <button type="submit" className="primary-button">{productModal.mode === 'add' ? 'Tambah Menu' : 'Simpan Perubahan'}</button>
+          </div>
+        </form>
       </div>}
       {toast && <div role="status" className="toast">{toast}</div>}
     </div>
