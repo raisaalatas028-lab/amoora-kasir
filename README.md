@@ -31,4 +31,4 @@ npm run dev
 
 Data transaksi disimpan di `localStorage` browser, bukan database/server. Riwayat hanya tersedia pada browser/perangkat yang sama dan tidak dibagikan antarkasir. Gunakan database sebelum aplikasi dipakai untuk operasional multi-perangkat atau pencatatan keuangan resmi.
 
-PIN dibuat saat pertama kali membuka aplikasi dan disimpan sebagai hash PBKDF2 di browser. PIN ini membantu membatasi akses kasir pada browser yang sama, tetapi bukan autentikasi server; data lokal tetap dapat diakses oleh orang yang memiliki akses teknis ke browser atau perangkat.
+Login pertama menggunakan akun `admin` dengan PIN `000000`, lalu aplikasi mewajibkan PIN diganti sebelum kasir dapat digunakan. PIN baru disimpan sebagai hash PBKDF2 di browser. Ini membantu membatasi akses pada browser yang sama, tetapi bukan autentikasi server; data lokal tetap dapat diakses oleh orang yang memiliki akses teknis ke browser atau perangkat.

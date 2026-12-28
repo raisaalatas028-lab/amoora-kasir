@@ -219,8 +219,13 @@ td strong { color: var(--choco); }
 .auth-card h1 { margin: -10px 0 0; font-size: 24px; letter-spacing: -.6px; }
 .auth-card > p { margin: -8px 0 2px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .auth-field { display: grid; gap: 7px; color: var(--choco-soft); font-size: 11px; font-weight: 800; }
-.auth-field input { width: 100%; height: 44px; border: 1px solid #dfd0bc; border-radius: 9px; outline: 0; padding: 0 12px; color: var(--choco); background: white; font-size: 15px; letter-spacing: 4px; }
+.auth-field input { width: 100%; height: 44px; border: 1px solid #dfd0bc; border-radius: 9px; outline: 0; padding: 0 12px; color: var(--choco); background: white; font-size: 15px; }
+.auth-field input[type="password"] { letter-spacing: 4px; }
 .auth-field input:focus { border-color: var(--kraft); box-shadow: 0 0 0 3px #c49a6c2b; }
+.auth-credential-hint { display: grid; gap: 5px; border: 1px dashed #d8c3a8; border-radius: 10px; padding: 11px 13px; background: #f8f1e5; }
+.auth-credential-hint span { color: var(--kraft-dark); font-size: 8px; font-weight: 850; letter-spacing: .9px; }
+.auth-credential-hint strong { color: var(--choco); font-size: 15px; letter-spacing: .4px; }
+.auth-credential-hint small { color: var(--muted); font-size: 9px; }
 .auth-submit { width: 100%; min-height: 44px; font-size: 12px; }
 .auth-error { margin: 0; color: #a33c2f; font-size: 11px; font-weight: 700; }
 .auth-note { color: var(--muted); font-size: 9px; line-height: 1.5; text-align: center; }
@@ -228,6 +233,7 @@ td strong { color: var(--choco); }
 .session-button { min-height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--choco-soft); background: white; font-size: 9px; font-weight: 750; white-space: nowrap; }
 .session-button:hover { border-color: var(--kraft); background: var(--cream); }
 .pin-change-card { width: min(420px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: 0 24px 60px #0004; }
+.pin-change-notice { margin: 0; border-bottom: 1px solid var(--line); padding: 13px 18px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .pin-change-fields { display: grid; gap: 13px; padding: 18px; }
 
 @media (max-width: 1080px) {
