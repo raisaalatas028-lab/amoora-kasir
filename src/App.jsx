@@ -27,33 +27,8 @@ const getDateInput = (date) => {
   return `${year}-${month}-${day}`
 }
 
-const pinStorageKey = 'amoora-pin-verifier'
 const defaultAdminUsername = 'admin'
 const defaultAdminPin = '000000'
-
-async function hashPin(pin, salt) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'])
-  const saltBytes = Uint8Array.from(salt.match(/.{2}/g), (byte) => Number.parseInt(byte, 16))
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: saltBytes, iterations: 120000, hash: 'SHA-256' },
-    key,
-    256,
-  )
-  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-async function createPinRecord(pin) {
-  const saltBytes = crypto.getRandomValues(new Uint8Array(16))
-  const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return JSON.stringify({ version: 2, username: defaultAdminUsername, salt, hash: await hashPin(pin, salt) })
-}
-
-function isValidPinRecord(record) {
-  return [1, 2].includes(record?.version)
-    && (record.version === 1 || record.username === defaultAdminUsername)
-    && /^[a-f\d]{32}$/i.test(record.salt)
-    && /^[a-f\d]{64}$/i.test(record.hash)
-}
 
 function readSaved(key, fallback) {
   const saved = localStorage.getItem(key)
@@ -85,17 +60,10 @@ function Icon({ name, size = 19 }) {
 
 function App() {
   const [page, setPage] = useState('pos')
-  const [pinRecord, setPinRecord] = useState(() => localStorage.getItem(pinStorageKey))
   const [authenticated, setAuthenticated] = useState(false)
   const [username, setUsername] = useState(defaultAdminUsername)
   const [pin, setPin] = useState('')
   const [pinError, setPinError] = useState('')
-  const [pinBusy, setPinBusy] = useState(false)
-  const [pinChangeOpen, setPinChangeOpen] = useState(false)
-  const [pinChangeRequired, setPinChangeRequired] = useState(false)
-  const [currentPin, setCurrentPin] = useState('')
-  const [newPin, setNewPin] = useState('')
-  const [newPinConfirmation, setNewPinConfirmation] = useState('')
   const [now, setNow] = useState(() => new Date())
   const [products, setProducts] = useState(() => readSaved('amoora-products', initialProducts))
   const [transactions, setTransactions] = useState(() => readSaved('amoora-transactions', []))
@@ -122,104 +90,24 @@ function App() {
     return () => window.clearInterval(timer)
   }, [])
 
-  const handlePinSubmit = async (event) => {
+  const handlePinSubmit = (event) => {
     event.preventDefault()
     setPinError('')
     if (username.trim().toLowerCase() !== defaultAdminUsername) {
       setPinError('Username tidak ditemukan.')
       return
     }
-    if (!/^\d{6}$/.test(pin)) {
-      setPinError('PIN harus terdiri dari 6 angka.')
+    if (pin !== defaultAdminPin) {
+      setPinError('PIN salah. Gunakan 000000 untuk masuk.')
       return
     }
-
-    setPinBusy(true)
-    try {
-      if (pinRecord) {
-        const record = JSON.parse(pinRecord)
-        if (!isValidPinRecord(record) || await hashPin(pin, record.salt) !== record.hash) {
-          setPinError('PIN yang dimasukkan salah.')
-          return
-        }
-        if (record.version === 1) {
-          setPinChangeRequired(true)
-          setPinChangeOpen(true)
-          setCurrentPin(pin)
-        }
-      } else if (pin === defaultAdminPin) {
-        setPinChangeRequired(true)
-        setPinChangeOpen(true)
-        setCurrentPin(pin)
-      } else {
-        setPinError('PIN salah. Gunakan admin:000000 untuk login pertama.')
-        return
-      }
-      setAuthenticated(true)
-      setPin('')
-    } catch {
-      setPinError('PIN tidak dapat diproses. Coba lagi di browser yang mendukung fitur keamanan.')
-    } finally {
-      setPinBusy(false)
-    }
-  }
-
-  const handlePinChange = async (event) => {
-    event.preventDefault()
-    setPinError('')
-    if (!/^\d{6}$/.test(newPin)) {
-      setPinError('PIN baru harus terdiri dari 6 angka.')
-      return
-    }
-    if (newPin !== newPinConfirmation) {
-      setPinError('Konfirmasi PIN baru belum sama.')
-      return
-    }
-
-    setPinBusy(true)
-    try {
-      if (pinRecord) {
-        const record = JSON.parse(pinRecord)
-        if (!isValidPinRecord(record) || await hashPin(currentPin, record.salt) !== record.hash) {
-          setPinError('PIN saat ini salah.')
-          return
-        }
-      } else if (!pinChangeRequired || currentPin !== defaultAdminPin) {
-        setPinError('PIN saat ini salah.')
-        return
-      }
-      const savedRecord = await createPinRecord(newPin)
-      localStorage.setItem(pinStorageKey, savedRecord)
-      setPinRecord(savedRecord)
-      setPinChangeRequired(false)
-      setPinChangeOpen(false)
-      setCurrentPin('')
-      setNewPin('')
-      setNewPinConfirmation('')
-    } catch {
-      setPinError('PIN tidak dapat diperbarui. Coba lagi.')
-    } finally {
-      setPinBusy(false)
-    }
+    setAuthenticated(true)
+    setPin('')
   }
 
   const lockCashier = () => {
     setAuthenticated(false)
-    setPinChangeOpen(false)
     setPin('')
-    setPinChangeRequired(false)
-    setCurrentPin('')
-    setNewPin('')
-    setNewPinConfirmation('')
-    setPinError('')
-  }
-
-  const closePinChange = () => {
-    if (pinChangeRequired) return
-    setPinChangeOpen(false)
-    setCurrentPin('')
-    setNewPin('')
-    setNewPinConfirmation('')
     setPinError('')
   }
 
@@ -335,9 +223,9 @@ function App() {
             PIN
             <input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} placeholder="••••••" aria-label="PIN" />
           </label>
-          <div className="auth-credential-hint"><span>PIN AWAL UNTUK BROWSER BARU</span><strong>admin : 000000</strong><small>Setelah PIN diganti, gunakan PIN baru saat login.</small></div>
+          <div className="auth-credential-hint"><span>AKUN KASIR</span><strong>admin : 000000</strong><small>Gunakan akun ini untuk masuk ke kasir.</small></div>
           {pinError && <p className="auth-error" role="alert">{pinError}</p>}
-          <button className="primary-button auth-submit" disabled={pinBusy}>{pinBusy ? 'Memproses...' : 'Masuk ke kasir'}</button>
+          <button className="primary-button auth-submit">Masuk ke kasir</button>
           <small className="auth-note">PIN melindungi tampilan di browser ini; bukan autentikasi server.</small>
         </form>
       </main>
@@ -368,7 +256,6 @@ function App() {
             {page === 'pos' && <label className="product-search"><Icon name="search" size={16} /><input aria-label="Cari produk" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari produk..." /></label>}
             <div className="date-display"><strong>{new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' }).format(now)}</strong><span>{formatDate(now)}</span></div>
             <div className="session-actions">
-              <button className="session-button" onClick={() => { setPinError(''); setPinChangeOpen(true) }}>Ganti PIN</button>
               <button className="session-button" onClick={lockCashier}>Kunci kasir</button>
             </div>
           </div>
@@ -513,19 +400,6 @@ function App() {
           </div>
           <div className="receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Selesai</button><button className="primary-button" onClick={() => window.print()}><Icon name="print" size={16} /> Cetak struk</button></div>
         </div>
-      </div>}
-      {pinChangeOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Ganti PIN kasir">
-        <form className="pin-change-card" onSubmit={handlePinChange}>
-          <div className="receipt-modal-head"><div><span className="section-kicker">KEAMANAN KASIR</span><h2>{pinChangeRequired ? 'Ganti PIN awal' : 'Ganti PIN'}</h2></div>{!pinChangeRequired && <button type="button" className="icon-close" aria-label="Tutup" onClick={closePinChange}><Icon name="close" /></button>}</div>
-          {pinChangeRequired && <p className="pin-change-notice">Untuk keamanan, ubah PIN bawaan sebelum mulai menggunakan kasir.</p>}
-          <div className="pin-change-fields">
-            <label className="auth-field">PIN saat ini<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))} /></label>
-            <label className="auth-field">PIN baru<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))} /></label>
-            <label className="auth-field">Konfirmasi PIN baru<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={newPinConfirmation} onChange={(event) => setNewPinConfirmation(event.target.value.replace(/\D/g, ''))} /></label>
-            {pinError && <p className="auth-error" role="alert">{pinError}</p>}
-            <button className="primary-button auth-submit" disabled={pinBusy}>{pinBusy ? 'Memproses...' : 'Simpan PIN baru'}</button>
-          </div>
-        </form>
       </div>}
       {toast && <div role="status" className="toast">{toast}</div>}
     </div>

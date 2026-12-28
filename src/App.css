@@ -232,10 +232,6 @@ td strong { color: var(--choco); }
 .session-actions { display: flex; align-items: center; gap: 6px; }
 .session-button { min-height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--choco-soft); background: white; font-size: 9px; font-weight: 750; white-space: nowrap; }
 .session-button:hover { border-color: var(--kraft); background: var(--cream); }
-.pin-change-card { width: min(420px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: 0 24px 60px #0004; }
-.pin-change-notice { margin: 0; border-bottom: 1px solid var(--line); padding: 13px 18px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.pin-change-fields { display: grid; gap: 13px; padding: 18px; }
-
 @media (max-width: 1080px) {
   .sidebar { width: 220px; flex-basis: 220px; }
   .pos-layout { grid-template-columns: minmax(0, 1fr) 345px; gap: 14px; }
