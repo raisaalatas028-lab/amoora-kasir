@@ -335,7 +335,7 @@ function App() {
             PIN
             <input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} placeholder="••••••" aria-label="PIN" />
           </label>
-          {!pinRecord && <div className="auth-credential-hint"><span>LOGIN AWAL</span><strong>admin : 000000</strong><small>PIN wajib diganti setelah login pertama.</small></div>}
+          <div className="auth-credential-hint"><span>PIN AWAL UNTUK BROWSER BARU</span><strong>admin : 000000</strong><small>Setelah PIN diganti, gunakan PIN baru saat login.</small></div>
           {pinError && <p className="auth-error" role="alert">{pinError}</p>}
           <button className="primary-button auth-submit" disabled={pinBusy}>{pinBusy ? 'Memproses...' : 'Masuk ke kasir'}</button>
           <small className="auth-note">PIN melindungi tampilan di browser ini; bukan autentikasi server.</small>
