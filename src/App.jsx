@@ -27,6 +27,29 @@ const getDateInput = (date) => {
   return `${year}-${month}-${day}`
 }
 
+const pinStorageKey = 'amoora-pin-verifier'
+
+async function hashPin(pin, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'])
+  const saltBytes = Uint8Array.from(salt.match(/.{2}/g), (byte) => Number.parseInt(byte, 16))
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: 120000, hash: 'SHA-256' },
+    key,
+    256,
+  )
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function createPinRecord(pin) {
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16))
+  const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return JSON.stringify({ version: 1, salt, hash: await hashPin(pin, salt) })
+}
+
+function isValidPinRecord(record) {
+  return record?.version === 1 && /^[a-f\d]{32}$/i.test(record.salt) && /^[a-f\d]{64}$/i.test(record.hash)
+}
+
 function readSaved(key, fallback) {
   const saved = localStorage.getItem(key)
   if (!saved) return fallback
@@ -57,6 +80,16 @@ function Icon({ name, size = 19 }) {
 
 function App() {
   const [page, setPage] = useState('pos')
+  const [pinRecord, setPinRecord] = useState(() => localStorage.getItem(pinStorageKey))
+  const [authenticated, setAuthenticated] = useState(false)
+  const [pin, setPin] = useState('')
+  const [pinConfirmation, setPinConfirmation] = useState('')
+  const [pinError, setPinError] = useState('')
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinChangeOpen, setPinChangeOpen] = useState(false)
+  const [currentPin, setCurrentPin] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [newPinConfirmation, setNewPinConfirmation] = useState('')
   const [now, setNow] = useState(() => new Date())
   const [products, setProducts] = useState(() => readSaved('amoora-products', initialProducts))
   const [transactions, setTransactions] = useState(() => readSaved('amoora-transactions', []))
@@ -82,6 +115,93 @@ function App() {
     const timer = window.setInterval(() => setNow(new Date()), 60000)
     return () => window.clearInterval(timer)
   }, [])
+
+  const handlePinSubmit = async (event) => {
+    event.preventDefault()
+    setPinError('')
+    if (!/^\d{6}$/.test(pin)) {
+      setPinError('PIN harus terdiri dari 6 angka.')
+      return
+    }
+    if (!pinRecord && pin !== pinConfirmation) {
+      setPinError('Konfirmasi PIN belum sama.')
+      return
+    }
+
+    setPinBusy(true)
+    try {
+      if (pinRecord) {
+        const record = JSON.parse(pinRecord)
+        if (!isValidPinRecord(record) || await hashPin(pin, record.salt) !== record.hash) {
+          setPinError('PIN yang dimasukkan salah.')
+          return
+        }
+      } else {
+        const savedRecord = await createPinRecord(pin)
+        localStorage.setItem(pinStorageKey, savedRecord)
+        setPinRecord(savedRecord)
+      }
+      setAuthenticated(true)
+      setPin('')
+      setPinConfirmation('')
+    } catch {
+      setPinError('PIN tidak dapat diproses. Coba lagi di browser yang mendukung fitur keamanan.')
+    } finally {
+      setPinBusy(false)
+    }
+  }
+
+  const handlePinChange = async (event) => {
+    event.preventDefault()
+    setPinError('')
+    if (!/^\d{6}$/.test(newPin)) {
+      setPinError('PIN baru harus terdiri dari 6 angka.')
+      return
+    }
+    if (newPin !== newPinConfirmation) {
+      setPinError('Konfirmasi PIN baru belum sama.')
+      return
+    }
+
+    setPinBusy(true)
+    try {
+      const record = JSON.parse(pinRecord)
+      if (!isValidPinRecord(record) || await hashPin(currentPin, record.salt) !== record.hash) {
+        setPinError('PIN saat ini salah.')
+        return
+      }
+      const savedRecord = await createPinRecord(newPin)
+      localStorage.setItem(pinStorageKey, savedRecord)
+      setPinRecord(savedRecord)
+      setPinChangeOpen(false)
+      setCurrentPin('')
+      setNewPin('')
+      setNewPinConfirmation('')
+    } catch {
+      setPinError('PIN tidak dapat diperbarui. Coba lagi.')
+    } finally {
+      setPinBusy(false)
+    }
+  }
+
+  const lockCashier = () => {
+    setAuthenticated(false)
+    setPinChangeOpen(false)
+    setPin('')
+    setPinConfirmation('')
+    setCurrentPin('')
+    setNewPin('')
+    setNewPinConfirmation('')
+    setPinError('')
+  }
+
+  const closePinChange = () => {
+    setPinChangeOpen(false)
+    setCurrentPin('')
+    setNewPin('')
+    setNewPinConfirmation('')
+    setPinError('')
+  }
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0)
   const cashAmount = Number(cash) || 0
@@ -179,6 +299,30 @@ function App() {
 
   const pageNames = { pos: 'Kasir (Point of Sale)', history: 'Riwayat Transaksi', inventory: 'Produk & Stok', reports: 'Laporan Penjualan' }
 
+  if (!authenticated) {
+    return (
+      <main className="auth-shell">
+        <form className="auth-card" onSubmit={handlePinSubmit}>
+          <span className="auth-brand-mark">A</span>
+          <span className="section-kicker">AMOORA CHOCOLAVA CHEESECAKE</span>
+          <h1>{pinRecord ? 'Kasir terkunci' : 'Buat PIN kasir'}</h1>
+          <p>{pinRecord ? 'Masukkan PIN untuk melanjutkan ke aplikasi kasir.' : 'Buat PIN 6 angka untuk membatasi akses ke kasir ini.'}</p>
+          <label className="auth-field">
+            {pinRecord ? 'PIN kasir' : 'PIN baru'}
+            <input autoFocus type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} placeholder="••••••" aria-label={pinRecord ? 'PIN kasir' : 'PIN baru'} />
+          </label>
+          {!pinRecord && <label className="auth-field">
+            Konfirmasi PIN
+            <input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={pinConfirmation} onChange={(event) => setPinConfirmation(event.target.value.replace(/\D/g, ''))} placeholder="Ulangi PIN" aria-label="Konfirmasi PIN" />
+          </label>}
+          {pinError && <p className="auth-error" role="alert">{pinError}</p>}
+          <button className="primary-button auth-submit" disabled={pinBusy}>{pinBusy ? 'Memproses...' : pinRecord ? 'Masuk ke kasir' : 'Simpan PIN & masuk'}</button>
+          <small className="auth-note">PIN melindungi tampilan di browser ini; bukan autentikasi server.</small>
+        </form>
+      </main>
+    )
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -202,26 +346,41 @@ function App() {
           <div className="topbar-actions">
             {page === 'pos' && <label className="product-search"><Icon name="search" size={16} /><input aria-label="Cari produk" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari produk..." /></label>}
             <div className="date-display"><strong>{new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' }).format(now)}</strong><span>{formatDate(now)}</span></div>
+            <div className="session-actions">
+              <button className="session-button" onClick={() => { setPinError(''); setPinChangeOpen(true) }}>Ganti PIN</button>
+              <button className="session-button" onClick={lockCashier}>Kunci kasir</button>
+            </div>
           </div>
         </header>
 
         {page === 'pos' && (
-          <section className="page-content pos-layout">
-            <div className="catalog">
-              <div className="section-heading"><div><span className="section-kicker">KATALOG AMOORA</span><h2>Produk pilihan</h2></div><span className="stock-pill">Stok terkelola</span></div>
-              <div className="product-grid">
-                {filteredProducts.map((product) => (
-                  <button className={`product-card ${product.stock === 0 ? 'out-of-stock' : ''}`} key={product.id} disabled={product.stock <= 0} onClick={() => addToCart(product)}>
-                    <div className="product-card-top"><span className="product-category">Freshly baked</span><span className={`stock-count ${product.stock <= 5 ? 'low' : ''}`}>Stok {product.stock}</span></div>
-                    <div className="product-art" style={{ background: product.color }}><span>{product.emoji}</span></div>
-                    <div className="product-details"><h3>{product.name}</h3><p>{product.description}</p></div>
-                    <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><span className="add-product"><Icon name="plus" size={17} /></span></div>
-                  </button>
-                ))}
+          <section className="page-content pos-page">
+            <div className="pos-intro">
+              <div className="pos-intro-copy">
+                <span className="pos-intro-eyebrow">AMOORA · POINT OF SALE</span>
+                <h2>Selamat berjualan!</h2>
+                <p>Pilih dessert favorit pelanggan, lalu lanjutkan ke pembayaran.</p>
+                <div className="pos-intro-meta"><span><i className="status-dot" />Kasir siap</span><span>{filteredProducts.length} produk tersedia</span></div>
               </div>
+              <div className="pos-intro-art" aria-hidden="true"><span>🍰</span><small>Freshly baked with love</small></div>
             </div>
 
-            <aside className="cart-panel">
+            <div className="pos-layout">
+              <div className="catalog">
+                <div className="section-heading"><div><span className="section-kicker">KATALOG AMOORA</span><h2>Produk pilihan</h2></div><span className="stock-pill">Stok terkelola</span></div>
+                <div className="product-grid">
+                  {filteredProducts.map((product) => (
+                    <button className={`product-card ${product.stock === 0 ? 'out-of-stock' : ''}`} key={product.id} disabled={product.stock <= 0} onClick={() => addToCart(product)}>
+                      <div className="product-card-top"><span className="product-category">Freshly baked</span><span className={`stock-count ${product.stock <= 5 ? 'low' : ''}`}>Stok {product.stock}</span></div>
+                      <div className="product-art" style={{ background: product.color }}><span>{product.emoji}</span></div>
+                      <div className="product-details"><h3>{product.name}</h3><p>{product.description}</p></div>
+                      <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><span className="add-product"><Icon name="plus" size={17} /></span></div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <aside className="cart-panel">
               <div className="cart-heading"><div><h2>Keranjang Pesanan</h2><p>{cart.reduce((sum, item) => sum + item.qty, 0)} produk dipilih</p></div><button className="text-button" disabled={!cart.length} onClick={() => setCart([])}>Kosongkan</button></div>
               <div className="cart-list">
                 {!cart.length ? <div className="empty-cart"><span className="empty-cart-icon"><Icon name="bag" size={25} /></span><strong>Keranjang masih kosong</strong><p>Klik produk di samping untuk mulai</p></div> :
@@ -259,7 +418,8 @@ function App() {
                 <div className="total-row"><span>Total pembayaran</span><strong>{formatRupiah(subtotal)}</strong></div>
                 <button className="primary-button checkout-button" disabled={!cart.length || (payment === 'Tunai' && cashAmount < subtotal)} onClick={finishPayment}>Selesaikan Pembayaran</button>
               </div>
-            </aside>
+              </aside>
+            </div>
           </section>
         )}
 
@@ -332,6 +492,18 @@ function App() {
           </div>
           <div className="receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Selesai</button><button className="primary-button" onClick={() => window.print()}><Icon name="print" size={16} /> Cetak struk</button></div>
         </div>
+      </div>}
+      {pinChangeOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Ganti PIN kasir">
+        <form className="pin-change-card" onSubmit={handlePinChange}>
+          <div className="receipt-modal-head"><div><span className="section-kicker">KEAMANAN KASIR</span><h2>Ganti PIN</h2></div><button type="button" className="icon-close" aria-label="Tutup" onClick={closePinChange}><Icon name="close" /></button></div>
+          <div className="pin-change-fields">
+            <label className="auth-field">PIN saat ini<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))} /></label>
+            <label className="auth-field">PIN baru<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))} /></label>
+            <label className="auth-field">Konfirmasi PIN baru<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={newPinConfirmation} onChange={(event) => setNewPinConfirmation(event.target.value.replace(/\D/g, ''))} /></label>
+            {pinError && <p className="auth-error" role="alert">{pinError}</p>}
+            <button className="primary-button auth-submit" disabled={pinBusy}>{pinBusy ? 'Memproses...' : 'Simpan PIN baru'}</button>
+          </div>
+        </form>
       </div>}
       {toast && <div role="status" className="toast">{toast}</div>}
     </div>

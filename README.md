@@ -4,6 +4,7 @@ Aplikasi kasir untuk Amoora Chocolava Cheesecake, dibuat dengan React dan Vite.
 
 ## Fitur
 
+- PIN kasir lokal sebelum membuka aplikasi, dengan opsi mengunci kasir dan mengganti PIN.
 - Katalog Amoora Box, Whole Cake, dan Hampers.
 - Keranjang dengan pengendalian stok, pembayaran tunai/QRIS/transfer, dan hitung kembalian.
 - Nama pelanggan, kanal penjualan, catatan pesanan, dan cetak struk.
@@ -29,3 +30,5 @@ npm run dev
 ## Catatan data
 
 Data transaksi disimpan di `localStorage` browser, bukan database/server. Riwayat hanya tersedia pada browser/perangkat yang sama dan tidak dibagikan antarkasir. Gunakan database sebelum aplikasi dipakai untuk operasional multi-perangkat atau pencatatan keuangan resmi.
+
+PIN dibuat saat pertama kali membuka aplikasi dan disimpan sebagai hash PBKDF2 di browser. PIN ini membantu membatasi akses kasir pada browser yang sama, tetapi bukan autentikasi server; data lokal tetap dapat diakses oleh orang yang memiliki akses teknis ke browser atau perangkat.
